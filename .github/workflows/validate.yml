@@ -43,6 +43,34 @@ jobs:
           mkdir -p "$RUNNER_TEMP/qml"
           ln -s "$shell_dir" "$RUNNER_TEMP/qml/qs"
           /usr/lib/qt6/bin/qmllint -I "$shell_dir" -I "$RUNNER_TEMP/qml" ./*.qml
+      - name: Rescan plugin in an offscreen shell
+        shell: bash
+        run: |
+          export OMARCHY_PATH="$RUNNER_TEMP/omarchy"
+          export PATH="$OMARCHY_PATH/bin:$PATH"
+          export HOME="$RUNNER_TEMP/smoke-home"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/smoke-runtime"
+          export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
+          export WAYLAND_DISPLAY=wayland-test
+          install -d -m 700 "$XDG_RUNTIME_DIR"
+          plugin_id=$(jq -r .id manifest.json)
+          plugin_dir="$HOME/.config/omarchy/plugins/$plugin_id"
+          mkdir -p "$plugin_dir"
+          touch "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
+          quickshell -n -p "$OMARCHY_PATH/shell" > "$RUNNER_TEMP/shell.log" 2>&1 &
+          shell_pid=$!
+          trap 'kill "$shell_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..20}; do
+            if omarchy-shell shell ping >/dev/null 2>&1; then ready=true; break; fi
+            if ! kill -0 "$shell_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then cat "$RUNNER_TEMP/shell.log"; exit 1; fi
+          cp manifest.json ./*.qml ./*.js "$plugin_dir"
+          cp -r assets scripts "$plugin_dir"
+          omarchy-shell shell rescanPlugins
+          omarchy plugin list --json | jq -e --arg id "$plugin_id" '.[] | select(.id == $id)'
 
   release:
     name: Publish GitHub release
