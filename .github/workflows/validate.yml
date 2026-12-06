@@ -54,7 +54,9 @@ jobs:
           export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
           install -d -m 700 -o nobody "$XDG_RUNTIME_DIR"
           printf '%s\n' 'xwayland disable' 'output * resolution 1280x900' > "$RUNNER_TEMP/sway.conf"
-          runuser -u nobody -- sway -c "$RUNNER_TEMP/sway.conf" > "$RUNNER_TEMP/sway.log" 2>&1 &
+          # A plain copy lets Sway run without the package's scheduling capability.
+          install -m 755 /usr/bin/sway "$RUNNER_TEMP/sway-headless"
+          runuser -u nobody -- "$RUNNER_TEMP/sway-headless" -c "$RUNNER_TEMP/sway.conf" > "$RUNNER_TEMP/sway.log" 2>&1 &
           compositor_pid=$!
           trap 'kill "${shell_pid:-}" "$compositor_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/sway.log"; cat "$RUNNER_TEMP/shell.log" 2>/dev/null || true' EXIT
           for attempt in {1..15}; do
