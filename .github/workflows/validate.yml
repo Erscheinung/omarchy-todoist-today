@@ -1,0 +1,107 @@
+name: Validate plugin
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  omarchy:
+    name: Omarchy ${{ matrix.omarchy }}
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    strategy:
+      fail-fast: false
+      matrix:
+        omarchy: [v4.5.0, v4.6.0]
+    steps:
+      - name: Install validation tools
+        run: pacman -Syu --noconfirm --needed git jq python quickshell qt6-declarative sway socat
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch the host contract
+        env:
+          OMARCHY_VERSION: ${{ matrix.omarchy }}
+        run: git clone --depth 1 --branch "$OMARCHY_VERSION" https://github.com/omacom/omarchy.git "$RUNNER_TEMP/omarchy"
+      - name: Validate manifest and helpers
+        shell: bash
+        run: |
+          export PATH="$RUNNER_TEMP/omarchy/bin:$PATH"
+          omarchy plugin validate "$PWD"
+          for helper in scripts/todoist scripts/configure-token; do bash -n "$helper"; done
+          python -m py_compile scripts/quick-add
+      - name: Lint QML
+        shell: bash
+        run: |
+          shell_dir="$RUNNER_TEMP/omarchy/shell"
+          mkdir -p "$RUNNER_TEMP/qml"
+          ln -s "$shell_dir" "$RUNNER_TEMP/qml/qs"
+          /usr/lib/qt6/bin/qmllint -I "$shell_dir" -I "$RUNNER_TEMP/qml" ./*.qml
+      - name: Rescan plugin on headless Wayland
+        shell: bash
+        run: |
+          export OMARCHY_PATH="$RUNNER_TEMP/omarchy"
+          export PATH="$OMARCHY_PATH/bin:$PATH"
+          export HOME="$RUNNER_TEMP/smoke-home"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/smoke-runtime"
+          export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
+          export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+          install -d -m 700 -o nobody "$XDG_RUNTIME_DIR"
+          printf '%s\n' 'xwayland disable' 'output * resolution 1280x900' > "$RUNNER_TEMP/sway.conf"
+          # A plain copy lets Sway run without the package's scheduling capability.
+          install -m 755 /usr/bin/sway "$RUNNER_TEMP/sway-headless"
+          runuser -u nobody -- "$RUNNER_TEMP/sway-headless" -c "$RUNNER_TEMP/sway.conf" > "$RUNNER_TEMP/sway.log" 2>&1 &
+          compositor_pid=$!
+          trap 'kill "${shell_pid:-}" "$compositor_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/sway.log"; cat "$RUNNER_TEMP/shell.log" 2>/dev/null || true' EXIT
+          for attempt in {1..15}; do
+            for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+              if [[ -S "$socket" ]]; then export WAYLAND_DISPLAY="${socket##*/}"; break 2; fi
+            done
+            sleep 1
+          done
+          test -n "${WAYLAND_DISPLAY:-}"
+          plugin_id=$(jq -r .id manifest.json)
+          plugin_dir="$HOME/.config/omarchy/plugins/$plugin_id"
+          mkdir -p "$plugin_dir"
+          quickshell -n -p "$OMARCHY_PATH/shell" > "$RUNNER_TEMP/shell.log" 2>&1 &
+          shell_pid=$!
+          ready=false
+          for attempt in {1..20}; do
+            if omarchy-shell shell ping >/dev/null 2>&1; then ready=true; break; fi
+            if ! kill -0 "$shell_pid" 2>/dev/null; then break; fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then cat "$RUNNER_TEMP/shell.log"; exit 1; fi
+          cp manifest.json ./*.qml ./*.js "$plugin_dir"
+          cp -r assets scripts "$plugin_dir"
+          omarchy-shell shell rescanPlugins
+          for attempt in {1..10}; do
+            if omarchy plugin list --json | jq -e --arg id "$plugin_id" '.[] | select(.id == $id)'; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+
+  release:
+    name: Publish GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: omarchy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Publish validated version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          test "$RELEASE_TAG" = "v$(jq -r .version manifest.json)"
+          gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "Todoist Today $RELEASE_TAG"
