@@ -3,63 +3,34 @@ import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
+import "." as Plugin
 
 BarWidget {
   id: root
   moduleName: "io.github.erscheinung.todoist-today"
 
-  readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
-  readonly property bool popoutSwitchClosing: panelLoader.item
-    ? panelLoader.item.popoutSwitchClosing === true
-    : false
-  readonly property int taskCount: panelLoader.item ? panelLoader.item.taskCount : 0
-  readonly property var barTask: panelLoader.item ? panelLoader.item.barTask : null
-  readonly property bool hasError: panelLoader.item ? panelLoader.item.hasError : false
+  readonly property bool opened: taskPanel.opened
+  readonly property bool popoutSwitchClosing: taskPanel.popoutSwitchClosing
+  readonly property int taskCount: taskPanel.taskCount
+  readonly property var barTask: taskPanel.barTask
+  readonly property bool hasError: taskPanel.hasError
 
-  function injectPanel() {
-    var target = panelLoader.item
-    if (!target) return
-    if ("bar" in target) target.bar = root.bar
-    if ("settings" in target) target.settings = root.settings
-    if ("anchorItem" in target) target.anchorItem = button
-    if ("hostWidget" in target) target.hostWidget = root
-  }
-
-  function open() {
-    if (panelLoader.item) panelLoader.item.open()
-  }
-
-  function close() {
-    if (panelLoader.item) panelLoader.item.close()
-  }
-
-  function toggle() {
-    if (panelLoader.item) panelLoader.item.toggle()
-  }
-
-  function refresh() {
-    if (panelLoader.item) panelLoader.item.refresh()
-  }
-
-  function closeForPopoutSwitch() {
-    if (panelLoader.item) panelLoader.item.closeForPopoutSwitch()
-  }
+  function open() { taskPanel.open() }
+  function close() { taskPanel.close() }
+  function toggle() { taskPanel.toggle() }
+  function refresh() { taskPanel.refresh() }
+  function closeForPopoutSwitch() { taskPanel.closeForPopoutSwitch() }
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  onBarChanged: injectPanel()
-  onSettingsChanged: injectPanel()
-
-  Loader {
-    id: panelLoader
-    active: true
-    source: Qt.resolvedUrl("Panel.qml")
+  Plugin.Panel {
+    id: taskPanel
+    bar: root.bar
+    settings: root.settings
+    anchorItem: button
+    hostWidget: root
     visible: false
-    onLoaded: {
-      root.injectPanel()
-      Qt.callLater(root.injectPanel)
-    }
   }
 
   IpcHandler {
@@ -80,7 +51,6 @@ BarWidget {
   WidgetButton {
     id: button
     bar: root.bar
-    fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
     labelVisible: false
     hasVisualContent: true
     fixedWidth: root.vertical ? root.barSize : barContent.implicitWidth + Style.space(17)

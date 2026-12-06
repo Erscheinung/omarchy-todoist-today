@@ -52,7 +52,7 @@ Panel {
   readonly property color dim: Qt.tint(foreground, Qt.alpha(Commons.Color.background, 0.30))
   readonly property color accent: Commons.Color.accent
   readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
-  readonly property string fontFamily: Qt.application.font.family
+  readonly property string fontFamily: panelFont.font.family
 
   function open() {
     root.controller.show()
@@ -297,13 +297,12 @@ Panel {
     if (root.timed.length > 0) root.openTask(root.timed[root.selectedIndex].url)
   }
 
+  FontMetrics { id: panelFont }
+
   SystemClock {
     id: clock
     precision: SystemClock.Minutes
-    onDateChanged: {
-      root.now = date
-      root.scheduleScrollToNow()
-    }
+    onDateChanged: root.now = date
   }
 
   Timer {
@@ -783,62 +782,77 @@ Panel {
             font.letterSpacing: 1.2
           }
 
-          Repeater {
-            model: root.allDay
+          Flickable {
+            width: parent.width
+            height: Math.min(contentHeight, Style.space(126))
+            contentWidth: width
+            contentHeight: allDayRows.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
 
-            Rectangle {
-              required property var modelData
+            Column {
+              id: allDayRows
               width: parent.width
-              height: Style.space(38)
-              radius: Style.cornerRadius
-              color: allDayMouse.containsMouse
-                ? Style.hoverFillFor(root.foreground, root.accent, root.urgent)
-                : Style.normalFillFor(root.foreground, root.accent, root.urgent)
+              spacing: Style.space(6)
 
-              TaskCheck {
-                id: allDayCheck
-                anchors.left: parent.left
-                anchors.leftMargin: Style.space(13)
-                anchors.verticalCenter: parent.verticalCenter
-                ringColor: Todoist.priorityColor(modelData.priority, root.dim, root.urgent)
-                onClicked: root.completeTask(modelData.id)
-              }
+              Repeater {
+                model: root.allDay
 
-              Text {
-                anchors.left: allDayCheck.right
-                anchors.leftMargin: Style.space(10)
-                anchors.right: projectLabel.left
-                anchors.rightMargin: Style.space(10)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: modelData.content
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.body
-                elide: Text.ElideRight
-              }
+                Rectangle {
+                  required property var modelData
+                  width: parent.width
+                  height: Style.space(38)
+                  radius: Style.cornerRadius
+                  color: allDayMouse.containsMouse
+                    ? Style.hoverFillFor(root.foreground, root.accent, root.urgent)
+                    : Style.normalFillFor(root.foreground, root.accent, root.urgent)
 
-              Text {
-                id: projectLabel
-                color: Todoist.projectColor(modelData.project_color, root.dim)
-                anchors.right: parent.right
-                anchors.rightMargin: Style.space(12)
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.PlainText
-                text: modelData.project || "Inbox"
-                width: Math.min(implicitWidth, parent.width / 3)
-                elide: Text.ElideRight
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
-              }
+                  TaskCheck {
+                    id: allDayCheck
+                    anchors.left: parent.left
+                    anchors.leftMargin: Style.space(13)
+                    anchors.verticalCenter: parent.verticalCenter
+                    ringColor: Todoist.priorityColor(modelData.priority, root.dim, root.urgent)
+                    onClicked: root.completeTask(modelData.id)
+                  }
 
-              MouseArea {
-                id: allDayMouse
-                anchors.fill: parent
-                z: -1
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.openTask(modelData.url)
+                  Text {
+                    anchors.left: allDayCheck.right
+                    anchors.leftMargin: Style.space(10)
+                    anchors.right: projectLabel.left
+                    anchors.rightMargin: Style.space(10)
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                    text: modelData.content
+                    color: root.foreground
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.body
+                    elide: Text.ElideRight
+                  }
+
+                  Text {
+                    id: projectLabel
+                    color: Todoist.projectColor(modelData.project_color, root.dim)
+                    anchors.right: parent.right
+                    anchors.rightMargin: Style.space(12)
+                    anchors.verticalCenter: parent.verticalCenter
+                    textFormat: Text.PlainText
+                    text: modelData.project || "Inbox"
+                    width: Math.min(implicitWidth, parent.width / 3)
+                    elide: Text.ElideRight
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                  }
+
+                  MouseArea {
+                    id: allDayMouse
+                    anchors.fill: parent
+                    z: -1
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.openTask(modelData.url)
+                  }
+                }
               }
             }
           }

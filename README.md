@@ -4,9 +4,14 @@ A theme-native Todoist day calendar for the Omarchy bar. It puts date-only
 tasks in an all-day strip, lays timed tasks onto a day rail, resolves overlaps
 into lanes, and follows the active Omarchy theme.
 
-![Todoist Today calendar preview](preview.png)
+![Todoist Today panel with all-day tasks and overlapping events](preview.png)
+
+Preview rendered from the QML calendar with sample tasks in a custom theme.
+The installed widget follows your Omarchy palette.
 
 ## Install
+
+Requires Omarchy Quattro 4.5 or newer with Qt 6.12.
 
 ```bash
 omarchy plugin add https://github.com/Erscheinung/omarchy-todoist-today.git --enable
@@ -36,7 +41,9 @@ td auth login
 
 ## Use
 
-- Left-click the bar count to toggle the calendar.
+- Left-click the widget to toggle the calendar. Horizontal bars show the task
+  count and the current or next timed task. Left and right bars show a compact
+  icon with the same information in its tooltip.
 - Middle-click refreshes; right-click opens Todoist Today.
 - Click a task to open it, or its circle to complete it.
 - Click `+` in the panel to add a task with Todoist Quick Add syntax through
@@ -46,7 +53,15 @@ td auth login
   and durations are highlighted as you type, with completions for forms such
   as `tom 14:30 for 15m` and `every day from 10 May until 20 May`. Use Up/Down
   and Tab or Enter to accept a suggestion.
+- The completion circle shows a check on hover and responds with a quick press animation.
 - Use `j`/`k` and Enter in the panel, or `r` (refresh), `n` (now), `o` (open), and Escape.
+
+<details>
+<summary>Quick Add preview</summary>
+
+![Quick Add with a priority suggestion](assets/quick-add-preview.png)
+
+</details>
 
 The panel refreshes every five minutes and when opened after two minutes of
 inactivity. Completing a recurring task advances it exactly as Todoist does.
@@ -70,6 +85,11 @@ are not cached.
 
 ## Acknowledgements
 
+[OmaTasks by crmne](https://github.com/crmne/omatasks) inspired the compact
+all-day rows, priority completion rings, and proportional panel typography.
+Thanks to [salmun-nister](https://github.com/salmun-nister) for fixing panel
+closing through the Omarchy bar API.
+
 The current/next task label is inspired by
 [Gardy Armand's omarchy-todoist](https://github.com/xak47d/omarchy-todoist).
 The secure `td` Quick Add bridge is adapted from
@@ -80,7 +100,12 @@ Both are MIT-licensed; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ```bash
 omarchy plugin validate .
-qmllint -I /usr/share/omarchy/shell BarWidget.qml Panel.qml
-bash -n scripts/todoist scripts/configure-token
+qmllint -I "$OMARCHY_PATH/shell" ./*.qml
+omarchy-shell shell rescanPlugins && omarchy plugin list --json
+for helper in scripts/todoist scripts/configure-token; do bash -n "$helper"; done
 python -m py_compile scripts/quick-add
 ```
+
+[GitHub Actions](https://github.com/Erscheinung/omarchy-todoist-today/actions/workflows/validate.yml) validates the manifest and helpers and lints QML against both shell versions. The live rescan requires a running Omarchy session.
+A version tag matching the manifest, such as `v1.1.0`, publishes a GitHub
+release after both jobs pass.
