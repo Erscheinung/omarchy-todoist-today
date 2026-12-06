@@ -1,0 +1,42 @@
+name: Validate plugin
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  omarchy:
+    name: Omarchy ${{ matrix.omarchy }}
+    runs-on: ubuntu-latest
+    container: archlinux:base
+    strategy:
+      fail-fast: false
+      matrix:
+        omarchy: [v4.5.0, v4.6.0]
+    steps:
+      - name: Install validation tools
+        run: pacman -Syu --noconfirm --needed git jq python quickshell qt6-declarative
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch the host contract
+        env:
+          OMARCHY_VERSION: ${{ matrix.omarchy }}
+        run: git clone --depth 1 --branch "$OMARCHY_VERSION" https://github.com/omacom/omarchy.git "$RUNNER_TEMP/omarchy"
+      - name: Validate manifest and helpers
+        shell: bash
+        run: |
+          bash "$RUNNER_TEMP/omarchy/bin/omarchy-plugin-validate" "$PWD"
+          for helper in scripts/todoist scripts/configure-token; do bash -n "$helper"; done
+          python -m py_compile scripts/quick-add
+      - name: Lint QML
+        shell: bash
+        run: |
+          shell_dir="$RUNNER_TEMP/omarchy/shell"
+          mkdir -p "$RUNNER_TEMP/qml"
+          ln -s "$shell_dir" "$RUNNER_TEMP/qml/qs"
+          /usr/lib/qt6/bin/qmllint -I "$shell_dir" -I "$RUNNER_TEMP/qml" ./*.qml

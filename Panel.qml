@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Todoist.js" as Todoist
 import "QuickAdd.js" as QuickAdd
@@ -47,11 +48,11 @@ Panel {
   readonly property int hourHeight: Style.space(68)
   readonly property int timelineHeight: (bounds.endHour - bounds.startHour) * hourHeight
   readonly property int hourCount: bounds.endHour - bounds.startHour + 1
-  readonly property color foreground: bar ? bar.foreground : Color.foreground
-  readonly property color dim: Qt.darker(foreground, 1.45)
-  readonly property color accent: bar ? bar.accent : Color.accent
-  readonly property color urgent: bar ? bar.urgent : Color.urgent
-  readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
+  readonly property color foreground: bar ? bar.foreground : Commons.Color.foreground
+  readonly property color dim: Qt.tint(foreground, Qt.alpha(Commons.Color.background, 0.30))
+  readonly property color accent: Commons.Color.accent
+  readonly property color urgent: bar ? bar.urgent : Commons.Color.urgent
+  readonly property string fontFamily: Qt.application.font.family
 
   function open() {
     root.controller.show()
@@ -75,7 +76,9 @@ Panel {
   }
 
   function closeForPopoutSwitch() {
+    root.popoutSwitchClosing = true
     root.close()
+    Qt.callLater(function() { root.popoutSwitchClosing = false })
   }
 
   onOpenedChanged: {
@@ -91,8 +94,6 @@ Panel {
   function setCenterHoverRevealSuppressed(value) {
     if (root.bar && typeof root.bar.setCenterHoverRevealSuppressed === "function")
       root.bar.setCenterHoverRevealSuppressed(value)
-    else if (root.bar && "centerHoverRevealSuppressed" in root.bar)
-      root.bar.centerHoverRevealSuppressed = value
   }
 
   function refresh() {
@@ -436,32 +437,23 @@ Panel {
 
         Item {
           width: parent.width
-          height: Style.space(74)
+          height: Style.space(62)
 
           Row {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(14)
 
-            Text {
-              anchors.verticalCenter: parent.verticalCenter
-              text: "󰄬"
-              color: root.urgent
-              font.family: root.fontFamily
-              font.pixelSize: 42
-            }
-
             Column {
               anchors.verticalCenter: parent.verticalCenter
               spacing: Style.space(3)
 
               Text {
-                text: "TODAY"
+                text: "Today"
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.display
                 font.bold: true
-                font.letterSpacing: 1.6
               }
 
               Text {
@@ -489,7 +481,7 @@ Panel {
               Text {
                 id: countText
                 anchors.centerIn: parent
-                text: root.taskCount + (root.taskCount === 1 ? " TASK" : " TASKS")
+                text: root.taskCount + (root.taskCount === 1 ? " task" : " tasks")
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -533,7 +525,7 @@ Panel {
 
               Text {
                 anchors.centerIn: parent
-                text: root.loading ? "󰔟" : "󰑐"
+                text: "↻"
                 color: root.loading ? root.dim : root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.body
@@ -783,7 +775,7 @@ Panel {
           spacing: Style.space(6)
 
           Text {
-            text: "NO TIME"
+            text: "All day"
             color: root.dim
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
@@ -803,35 +795,13 @@ Panel {
                 ? Style.hoverFillFor(root.foreground, root.accent, root.urgent)
                 : Style.normalFillFor(root.foreground, root.accent, root.urgent)
 
-              Rectangle {
-                width: Style.space(3)
-                height: parent.height
-                color: Todoist.priorityColor(modelData.priority,
-                                               Todoist.projectColor(modelData.project_color, root.accent),
-                                               root.urgent)
-              }
-
-              Rectangle {
+              TaskCheck {
                 id: allDayCheck
                 anchors.left: parent.left
                 anchors.leftMargin: Style.space(13)
                 anchors.verticalCenter: parent.verticalCenter
-                width: Style.space(16)
-                height: width
-                radius: width / 2
-                color: "transparent"
-                border.width: Style.space(1)
-                border.color: root.dim
-
-                MouseArea {
-                  anchors.fill: parent
-                  anchors.margins: -Style.space(6)
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: function(mouse) {
-                    mouse.accepted = true
-                    root.completeTask(modelData.id)
-                  }
-                }
+                ringColor: Todoist.priorityColor(modelData.priority, root.dim, root.urgent)
+                onClicked: root.completeTask(modelData.id)
               }
 
               Text {
@@ -850,12 +820,14 @@ Panel {
 
               Text {
                 id: projectLabel
+                color: Todoist.projectColor(modelData.project_color, root.dim)
                 anchors.right: parent.right
                 anchors.rightMargin: Style.space(12)
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
                 text: modelData.project || "Inbox"
-                color: root.dim
+                width: Math.min(implicitWidth, parent.width / 3)
+                elide: Text.ElideRight
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
               }
@@ -881,7 +853,7 @@ Panel {
 
         Item {
           width: parent.width
-          height: Math.max(Style.space(260), parent.height - y)
+          height: Math.max(0, parent.height - y - footer.height - parent.spacing)
 
           Text {
             visible: !root.loading && !root.hasError && root.taskCount === 0
@@ -971,28 +943,14 @@ Panel {
                                                  root.urgent)
                   }
 
-                  Rectangle {
+                  TaskCheck {
                     id: timedCheck
                     anchors.left: parent.left
                     anchors.leftMargin: Style.space(12)
                     anchors.top: parent.top
                     anchors.topMargin: Style.space(11)
-                    width: Style.space(16)
-                    height: width
-                    radius: width / 2
-                    color: "transparent"
-                    border.width: Style.space(1)
-                    border.color: root.dim
-
-                    MouseArea {
-                      anchors.fill: parent
-                      anchors.margins: -Style.space(6)
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: function(mouse) {
-                        mouse.accepted = true
-                        root.completeTask(modelData.id)
-                      }
-                    }
+                    ringColor: Todoist.priorityColor(modelData.priority, root.dim, root.urgent)
+                    onClicked: root.completeTask(modelData.id)
                   }
 
                   Column {
@@ -1072,6 +1030,7 @@ Panel {
 
         Item {
           width: parent.width
+          id: footer
           height: Style.space(22)
 
           Text {

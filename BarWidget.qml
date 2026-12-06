@@ -83,7 +83,8 @@ BarWidget {
     fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
     labelVisible: false
     hasVisualContent: true
-    fixedWidth: barContent.implicitWidth + Style.space(17)
+    fixedWidth: root.vertical ? root.barSize : barContent.implicitWidth + Style.space(17)
+    fixedHeight: root.vertical ? root.barSize : -1
     active: root.hasError
     // The shared Omarchy tooltip renders this string through a PlainText Text
     // sink. Keep the task handoff as text and never route it through rich text.
@@ -94,10 +95,11 @@ BarWidget {
     Row {
       id: barContent
       anchors.centerIn: parent
+      scale: button.pressScale
       spacing: Style.space(6)
 
       Image {
-        width: Style.space(16)
+        width: root.vertical ? Math.min(Style.space(16), root.barSize) : Style.space(16)
         height: width
         anchors.verticalCenter: parent.verticalCenter
         source: Qt.resolvedUrl("assets/todoist.png")
@@ -109,6 +111,7 @@ BarWidget {
       Text {
         anchors.verticalCenter: parent.verticalCenter
         // Task content is Todoist-controlled; keep the bar label plain text.
+        visible: !root.vertical
         textFormat: Text.PlainText
         text: root.taskCount + (root.barTask ? " · " + root.truncatedTask(root.barTask.content) : "")
         color: button.active ? button.activeColor : button.foreground

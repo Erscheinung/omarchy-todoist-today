@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.erscheinung.todoist-today",
   "name": "Todoist Today",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Kartikeya Chauhan",
   "license": "MIT",
   "homepage": "https://github.com/Erscheinung/omarchy-todoist-today",
@@ -17,7 +17,7 @@
     "displayName": "Todoist Today",
     "description": "Today's Todoist tasks in a time-sorted calendar panel.",
     "category": "Productivity",
-    "defaultSection": "center",
+    "defaultSection": "centerEnd",
     "allowMultiple": false
   }
 }
