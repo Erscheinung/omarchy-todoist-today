@@ -21,7 +21,7 @@ jobs:
         omarchy: [v4.5.0, v4.6.0]
     steps:
       - name: Install validation tools
-        run: pacman -Syu --noconfirm --needed git jq python quickshell qt6-declarative
+        run: pacman -Syu --noconfirm --needed git jq python quickshell qt6-declarative sway socat
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -43,23 +43,32 @@ jobs:
           mkdir -p "$RUNNER_TEMP/qml"
           ln -s "$shell_dir" "$RUNNER_TEMP/qml/qs"
           /usr/lib/qt6/bin/qmllint -I "$shell_dir" -I "$RUNNER_TEMP/qml" ./*.qml
-      - name: Rescan plugin in an offscreen shell
+      - name: Rescan plugin on headless Wayland
         shell: bash
         run: |
           export OMARCHY_PATH="$RUNNER_TEMP/omarchy"
           export PATH="$OMARCHY_PATH/bin:$PATH"
           export HOME="$RUNNER_TEMP/smoke-home"
           export XDG_RUNTIME_DIR="$RUNNER_TEMP/smoke-runtime"
-          export QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software
-          export WAYLAND_DISPLAY=wayland-test
-          install -d -m 700 "$XDG_RUNTIME_DIR"
+          export QT_QPA_PLATFORM=wayland QT_QUICK_BACKEND=software
+          export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+          install -d -m 700 -o nobody "$XDG_RUNTIME_DIR"
+          printf '%s\n' 'xwayland disable' 'output * resolution 1280x900' > "$RUNNER_TEMP/sway.conf"
+          runuser -u nobody -- sway -c "$RUNNER_TEMP/sway.conf" > "$RUNNER_TEMP/sway.log" 2>&1 &
+          compositor_pid=$!
+          trap 'kill "${shell_pid:-}" "$compositor_pid" 2>/dev/null || true; cat "$RUNNER_TEMP/sway.log"; cat "$RUNNER_TEMP/shell.log" 2>/dev/null || true' EXIT
+          for attempt in {1..15}; do
+            for socket in "$XDG_RUNTIME_DIR"/wayland-*; do
+              if [[ -S "$socket" ]]; then export WAYLAND_DISPLAY="${socket##*/}"; break 2; fi
+            done
+            sleep 1
+          done
+          test -n "${WAYLAND_DISPLAY:-}"
           plugin_id=$(jq -r .id manifest.json)
           plugin_dir="$HOME/.config/omarchy/plugins/$plugin_id"
           mkdir -p "$plugin_dir"
-          touch "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY"
           quickshell -n -p "$OMARCHY_PATH/shell" > "$RUNNER_TEMP/shell.log" 2>&1 &
           shell_pid=$!
-          trap 'kill "$shell_pid" 2>/dev/null || true' EXIT
           ready=false
           for attempt in {1..20}; do
             if omarchy-shell shell ping >/dev/null 2>&1; then ready=true; break; fi
@@ -70,7 +79,11 @@ jobs:
           cp manifest.json ./*.qml ./*.js "$plugin_dir"
           cp -r assets scripts "$plugin_dir"
           omarchy-shell shell rescanPlugins
-          omarchy plugin list --json | jq -e --arg id "$plugin_id" '.[] | select(.id == $id)'
+          for attempt in {1..10}; do
+            if omarchy plugin list --json | jq -e --arg id "$plugin_id" '.[] | select(.id == $id)'; then exit 0; fi
+            sleep 1
+          done
+          exit 1
 
   release:
     name: Publish GitHub release
